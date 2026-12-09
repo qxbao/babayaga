@@ -41,6 +41,28 @@ make serve    # serve models/multilingual on http://127.0.0.1:7885 (CPU, q8_0)
 GPU backends are behind cargo features: `make build-gpu`, then `make serve DEVICE=cuda` or
 `DEVICE=wgpu`. The CUDA driver is loaded at runtime, so the build works without the CUDA toolkit.
 
+### Quantization
+
+The server quantizes weights when it loads them: `make serve QUANT=q8_0` (the CPU default),
+`fp32`, `fp16`, `w8a16` or `q4_0`. Measured on CPU against fp32, on 544 answers from the
+Vietnamese test set and the negation cases:
+
+| `QUANT` | Answers that change | Mean probability shift | Latency (p50) | Model memory |
+|---|---|---|---|---|
+| `fp32` | – | – | 288 ms | 479 MB |
+| `q8_0` | 13 (2.4%) | 0.017 | 259 ms | 137 MB |
+| `q4_0` | 67 (12%) | 0.11 | 867 ms | 78 MB |
+
+Keep `q8_0`. `q4_0` changes too many answers and is slower on CPU; use it only after
+measuring it on your own evaluation file. On GPU the backend substitutes what it supports
+(CUDA runs `fp16` or `w8a16`, WebGPU runs `fp32` or `q8_0`), and the server warns when it does.
+
+`make quantize QUANT=q8_0` writes a pre-quantized copy to `quantized/q8_0/<model>/`, served
+with `make serve MODELS_DIR=quantized/q8_0`; `QUANT=auto` then takes the pack's format. It
+saves only 100 to 170 MB, because the token embeddings stay fp16. Two things are not yet
+explained: a pack's answers are not bit-identical to quantizing at load time, and one run
+measured the q8_0 pack at about twice the latency. Check both before relying on packs.
+
 ## Adapting the model to your data
 
 The base model answers general questions in many languages. On your own traffic it can be

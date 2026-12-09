@@ -3,13 +3,15 @@
 //! `babayaga serve` loads a checkpoint onto one backend, with its LoRA and calibration
 //! adapters, and serves `GET /health`, `POST /v1/systemone`, `GET /v1/adapters` and
 //! `POST /v1/adapters/reload`. `babayaga calibrate` fits temperatures on labelled data and
-//! writes them as an adapter.
+//! writes them as an adapter. `babayaga quantize` writes a pre-quantized `.layaq` copy of a
+//! checkpoint.
 
 mod adapters;
 mod backend;
 mod calibrate;
 mod http;
 mod model;
+mod quantize;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -21,7 +23,7 @@ use laya_core::AdapterRegistry;
 #[command(
     name = "babayaga",
     version,
-    about = "Serve and calibrate Laya checkpoints"
+    about = "Serve, calibrate and quantize Laya checkpoints"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -34,6 +36,8 @@ enum Cmd {
     Serve(ServeArgs),
     /// Fit temperatures on labelled JSONL and write them as an adapter.
     Calibrate(calibrate::CalibrateArgs),
+    /// Write a pre-quantized (q8_0 / q4_0) copy of a checkpoint.
+    Quantize(quantize::QuantizeArgs),
 }
 
 #[derive(Args, Debug)]
@@ -57,6 +61,7 @@ fn main() {
     let result = match Cli::parse().cmd {
         Cmd::Serve(a) => serve(a),
         Cmd::Calibrate(a) => calibrate::run(a),
+        Cmd::Quantize(a) => quantize::run(a),
     };
     if let Err(e) = result {
         eprintln!("[babayaga] error: {e}");

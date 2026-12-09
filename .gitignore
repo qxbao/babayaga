@@ -12,3 +12,4 @@ __pycache__/
 .env
 /training/data/*
 !/training/data/example.jsonl
+/quantized/
