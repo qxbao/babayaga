@@ -1,0 +1,14 @@
+[project]
+name = "babayaga-training"
+version = "0.1.0"
+description = "Fine-tuning Laya checkpoints for babayaga (runs on a GPU machine)"
+requires-python = ">=3.10,<3.14"
+dependencies = [
+    # Upstream Laya at the commit pinned in sync/upstream.lock. `make sync-bump` does not touch
+    # this line; move it in the same commit when you want training to follow.
+    "laya @ git+https://github.com/NandhaKishorM/laya.git@f6b464f360431181f65564fb7018865f37d8e8d6",
+]
+
+[tool.uv]
+# torch is installed separately so each machine can pick its CUDA build; see README.md.
+package = false

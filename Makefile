@@ -5,12 +5,14 @@ PYTHON  ?= python
 
 ifeq ($(OS),Windows_NT)
 EXE := .exe
+TRAIN_PYTHON ?= training/.venv/Scripts/python.exe
 else
 EXE :=
+TRAIN_PYTHON ?= training/.venv/bin/python
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve parity models models-update sync-check sync-goldens sync-bump
+.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve parity models models-update sync-check sync-goldens sync-bump train
 
 MODELS_DIR ?= models
 MODEL      ?= multilingual
@@ -66,6 +68,9 @@ sync-goldens: ## Copy goldens from the upstream branch tip into fixtures/golden
 
 sync-bump: ## Record the upstream branch tip as synced (after `make parity` passes)
 	$(PYTHON) sync/sync.py bump
+
+train: ## Fine-tune on a GPU machine: make train DATA=file.jsonl NAME=run [ARGS="--epochs 4"]
+	$(TRAIN_PYTHON) training/train.py --data $(DATA) --name $(NAME) $(ARGS)
 
 clean: ## Remove build output
 	$(CARGO) clean
