@@ -7,6 +7,7 @@
 
 pub mod answers;
 pub mod backend;
+pub mod calibration;
 pub mod config;
 pub mod error;
 pub mod hardware;
@@ -17,8 +18,8 @@ pub mod tokenizer;
 pub mod weights;
 
 pub use answers::{
-    MinConfidenceSpec, ModelRunner, PredictOptions, decode_question_answer, entropy_confidence,
-    jev_confidence, round4, tempered_probabilities,
+    MinConfidenceSpec, ModelRunner, PredictOptions, StatesForward, decode_question_answer,
+    effective_temperature, entropy_confidence, jev_confidence, round4, tempered_probabilities,
 };
 pub use backend::{ForwardBatch, ForwardOutput, LayaBackend, erf_f32, eval_post_head_f32, gelu_erf_f32};
 pub use config::{

@@ -2,7 +2,7 @@
 //! abstention gating, `LAYA_JEV_STRICT` wire projection, and high-level `ModelRunner` on top of
 //! any `LayaBackend`.
 
-use crate::backend::{ForwardBatch, LayaBackend};
+use crate::backend::{ForwardBatch, ForwardOutput, LayaBackend};
 use crate::config::{AgentConfig, CheckpointConfig, temp_bucket};
 use crate::error::{LayaError, Result};
 use crate::lang::RouteDecision;
@@ -358,73 +358,16 @@ impl ModelRunner {
         if states.is_empty() {
             return Ok(Vec::new());
         }
-        let qset = QuestionSet::from_json(questions_json)?;
-        let max_len = opts
-            .max_len
-            .unwrap_or(self.config.agent.max_len)
-            .min(self.backend.max_len());
-        let head_max_len = opts
-            .head_max_len
-            .unwrap_or(self.config.agent.head_max_len)
-            .min(max_len);
-
-        // 1. Build or fetch cached question heads ONCE for the entire batch of states!
-        let mut heads = Vec::with_capacity(qset.items.len());
-        for (qid, q) in &qset.items {
-            let cache_key = format!(
-                "{}:{head_max_len}:{qid}:{}",
-                self.model_key,
-                serde_json::to_string(&questions_json.get(qid)).unwrap_or_default()
-            );
-            let head = self
-                .head_cache
-                .get_or_build(&cache_key, || SequenceBuilder::build_head(&*self.tokenizer, q, head_max_len))?;
-            heads.push((qid.as_str(), q, head));
-        }
-
-        // 2. Batch-encode all state strings in parallel via `encode_batch`.
-        let mask_tok = self.tokenizer.special().mask_token.as_str();
-        let state_texts: Vec<String> = states
-            .iter()
-            .map(|st| PythonJson::state(st).replace(mask_tok, " "))
-            .collect();
-        let state_refs: Vec<&str> = state_texts.iter().map(String::as_str).collect();
-        let encoded_states = self.tokenizer.encode_batch(&state_refs)?;
-
-        // 3. Assemble `states.len() * qset.len()` sequences and collate into one `ForwardBatch`.
-        let sep_id = self.tokenizer.special().sep_id;
-        let pad_id = self.tokenizer.special().pad_id;
+        let fw = self.forward_states(states, questions_json, adapter, opts)?;
+        let sequences = &fw.sequences;
+        let heads: Vec<(&str, &Question)> =
+            fw.qset.items.iter().map(|(qid, q)| (qid.as_str(), q)).collect();
         let q_count = heads.len();
-        let mut sequences: Vec<BuiltSequence> = Vec::with_capacity(states.len() * q_count);
-        for (st_val, st_ids) in states.iter().zip(&encoded_states) {
-            let truncate_left = st_val.is_array();
-            for &(_, q, ref head) in &heads {
-                sequences.push(SequenceBuilder::assemble_from_head(
-                    sep_id,
-                    head,
-                    st_ids,
-                    q.question_type(),
-                    max_len,
-                    truncate_left,
-                )?);
-            }
-        }
-
-        let collated = collate_sequences(&sequences, pad_id);
-        let fwd_batch = ForwardBatch {
-            input_ids: &collated.input_ids,
-            lens: &collated.lens,
-            marker_pos: &collated.marker_pos,
-            marker_mask: &collated.marker_mask,
-            qtype: &collated.qtype,
-            batch_size: collated.batch_size,
-            seq_len: collated.seq_len,
-            num_markers: collated.num_markers,
-            adapter: adapter.filter(|a| !a.is_empty_weights()),
+        let num_k = fw.num_markers;
+        let fwd_out = ForwardOutput {
+            logits: fw.logits,
+            act_probs: fw.act_probs,
         };
-
-        let fwd_out = self.backend.forward(&fwd_batch)?;
-        let num_k = collated.num_markers;
 
         // 4. Decode each state's answers + usage + routing report.
         let mut out_results = Vec::with_capacity(states.len());
@@ -435,7 +378,7 @@ impl ModelRunner {
             let mut state_tokens = 0usize;
             let mut truncated_qids: Vec<String> = Vec::new();
 
-            for (q_idx, &(qid, q, _)) in heads.iter().enumerate() {
+            for (q_idx, &(qid, q)) in heads.iter().enumerate() {
                 let row = s_idx * q_count + q_idx;
                 let seq = &sequences[row];
                 input_tokens += seq.ids.len() as u32;
@@ -447,7 +390,7 @@ impl ModelRunner {
 
                 let lg_row = &fwd_out.logits[row * num_k..(row + 1) * num_k];
                 let act_prob = fwd_out.act_probs[row * 2];
-                let temp = resolve_effective_temperature(
+                let temp = effective_temperature(
                     &self.config.agent,
                     adapter,
                     q.question_type(),
@@ -509,7 +452,109 @@ impl ModelRunner {
     }
 }
 
-fn resolve_effective_temperature(
+impl ModelRunner {
+    /// Builds the `states x questions` sequences exactly as [`ModelRunner::predict_states`] does
+    /// and runs one forward pass, returning raw option logits before any temperature or decoding.
+    ///
+    /// Row `s * questions + q` of `sequences` (and of `logits`, `num_markers` wide) belongs to
+    /// state `s` and the `q`-th question of `qset`. Calibration reads logits from here so it sees
+    /// the same token budgets, truncation and LoRA deltas as serving.
+    pub fn forward_states(
+        &self,
+        states: &[Value],
+        questions_json: &Value,
+        adapter: Option<&LoraAdapter>,
+        opts: &PredictOptions,
+    ) -> Result<StatesForward> {
+        let qset = QuestionSet::from_json(questions_json)?;
+        let max_len = opts
+            .max_len
+            .unwrap_or(self.config.agent.max_len)
+            .min(self.backend.max_len());
+        let head_max_len = opts
+            .head_max_len
+            .unwrap_or(self.config.agent.head_max_len)
+            .min(max_len);
+
+        // 1. Build or fetch cached question heads ONCE for the entire batch of states!
+        let mut heads = Vec::with_capacity(qset.items.len());
+        for (qid, q) in &qset.items {
+            let cache_key = format!(
+                "{}:{head_max_len}:{qid}:{}",
+                self.model_key,
+                serde_json::to_string(&questions_json.get(qid)).unwrap_or_default()
+            );
+            let head = self
+                .head_cache
+                .get_or_build(&cache_key, || SequenceBuilder::build_head(&*self.tokenizer, q, head_max_len))?;
+            heads.push((q, head));
+        }
+
+        // 2. Batch-encode all state strings in parallel via `encode_batch`.
+        let mask_tok = self.tokenizer.special().mask_token.as_str();
+        let state_texts: Vec<String> = states
+            .iter()
+            .map(|st| PythonJson::state(st).replace(mask_tok, " "))
+            .collect();
+        let state_refs: Vec<&str> = state_texts.iter().map(String::as_str).collect();
+        let encoded_states = self.tokenizer.encode_batch(&state_refs)?;
+
+        // 3. Assemble `states.len() * qset.len()` sequences and collate into one `ForwardBatch`.
+        let sep_id = self.tokenizer.special().sep_id;
+        let pad_id = self.tokenizer.special().pad_id;
+        let mut sequences: Vec<BuiltSequence> = Vec::with_capacity(states.len() * heads.len());
+        for (st_val, st_ids) in states.iter().zip(&encoded_states) {
+            let truncate_left = st_val.is_array();
+            for (q, head) in &heads {
+                sequences.push(SequenceBuilder::assemble_from_head(
+                    sep_id,
+                    head,
+                    st_ids,
+                    q.question_type(),
+                    max_len,
+                    truncate_left,
+                )?);
+            }
+        }
+        drop(heads);
+
+        let collated = collate_sequences(&sequences, pad_id);
+        let fwd_batch = ForwardBatch {
+            input_ids: &collated.input_ids,
+            lens: &collated.lens,
+            marker_pos: &collated.marker_pos,
+            marker_mask: &collated.marker_mask,
+            qtype: &collated.qtype,
+            batch_size: collated.batch_size,
+            seq_len: collated.seq_len,
+            num_markers: collated.num_markers,
+            adapter: adapter.filter(|a| !a.is_empty_weights()),
+        };
+        let out = self.backend.forward(&fwd_batch)?;
+        Ok(StatesForward {
+            qset,
+            sequences,
+            logits: out.logits,
+            act_probs: out.act_probs,
+            num_markers: collated.num_markers,
+        })
+    }
+}
+
+/// Raw output of [`ModelRunner::forward_states`].
+pub struct StatesForward {
+    pub qset: QuestionSet,
+    pub sequences: Vec<BuiltSequence>,
+    /// `[sequences.len() * num_markers]` option logits; padded slots carry `-10000.0`.
+    pub logits: Vec<f32>,
+    /// `[sequences.len() * 2]` action probabilities.
+    pub act_probs: Vec<f32>,
+    pub num_markers: usize,
+}
+
+/// Temperature serving applies: the adapter's override (language, bucket, type) when it has one,
+/// else the checkpoint config.
+pub fn effective_temperature(
     agent_cfg: &AgentConfig,
     adapter: Option<&LoraAdapter>,
     qtype: QuestionType,
