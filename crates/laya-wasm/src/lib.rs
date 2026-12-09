@@ -926,8 +926,15 @@ mod tests {
             return;
         }
         let allow_sw = adapters.iter().all(|a| a.is_software);
-        let wgpu = WgpuBackend::load_with_options(&cfg, &weights, QuantFormat::Q8_0, None, allow_sw)
-            .unwrap();
+        let wgpu =
+            match WgpuBackend::load_with_options(&cfg, &weights, QuantFormat::Q8_0, None, allow_sw) {
+                Ok(b) => b,
+                Err(LayaError::Backend(msg)) if msg.contains("is unsupported") => {
+                    eprintln!("skip: {msg}");
+                    return;
+                }
+                Err(e) => panic!("{e}"),
+            };
 
         let ids: Vec<i32> = (0..(2 * 20)).map(|i| (i % 100) + 1).collect();
         let lens = [20i32, 15];

@@ -25,6 +25,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use wgpu::util::DeviceExt;
 
+/// Most storage buffers any laya-wgpu bind group layout uses in one compute stage
+/// (`bgl_emb_ln` and `bgl_add_ln` in `pipelines.rs`). Adapters below this cannot run the kernels.
+pub const REQUIRED_STORAGE_BUFFERS_PER_STAGE: u32 = 7;
+
 // ---------------------------------------------------------------------------------------------
 // 16-byte-aligned WGSL Uniform Parameter Structs
 // ---------------------------------------------------------------------------------------------
@@ -636,8 +640,19 @@ impl WgpuBackend {
         let use_q8 = effective_quant == QuantFormat::Q8_0;
 
         let (adapter, adapter_label) = Self::select_adapter(adapter_filter, allow_software).await?;
-        let adapter_limits = adapter.limits();
-        let req_limits = wgpu::Limits::default().using_resolution(adapter_limits);
+        // Request exactly what the adapter supports. `Limits::default()` asks for values some
+        // older or downlevel adapters cannot give (e.g. 4 storage textures per shader stage where
+        // a Kepler-class GPU on DX12 reports 2), which fails `request_device` even though these
+        // kernels use storage buffers only. Anything the kernels genuinely need beyond the
+        // adapter's limits still fails, at pipeline creation instead.
+        let req_limits = adapter.limits();
+        if req_limits.max_storage_buffers_per_shader_stage < REQUIRED_STORAGE_BUFFERS_PER_STAGE {
+            return Err(LayaError::Backend(format!(
+                "wgpu adapter '{adapter_label}' is unsupported: it allows {} storage buffers per \
+                 shader stage, laya-wgpu kernels bind up to {REQUIRED_STORAGE_BUFFERS_PER_STAGE}",
+                req_limits.max_storage_buffers_per_shader_stage
+            )));
+        }
 
         let (device, queue) = adapter
             .request_device(
@@ -2864,8 +2879,14 @@ mod tests {
         let (cfg, weights) = build_synthetic_checkpoint(256, 64, 3, 2, 128, 2);
 
         let wgpu_f32 =
-            WgpuBackend::load_with_options(&cfg, &weights, QuantFormat::Fp32, None, allow_sw)
-                .unwrap();
+            match WgpuBackend::load_with_options(&cfg, &weights, QuantFormat::Fp32, None, allow_sw) {
+                Ok(b) => b,
+                Err(LayaError::Backend(msg)) if msg.contains("is unsupported") => {
+                    eprintln!("skip: {msg}");
+                    return;
+                }
+                Err(e) => panic!("{e}"),
+            };
         let wgpu_q8 =
             WgpuBackend::load_with_options(&cfg, &weights, QuantFormat::Q8_0, None, allow_sw)
                 .unwrap();
