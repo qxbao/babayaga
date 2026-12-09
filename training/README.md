@@ -78,11 +78,11 @@ make serve MODEL=tickets-v1                               # on the server
 
 ## Data
 
-JSONL, one case per line, several questions per case allowed. `expected` holds one answer per
-question (a choice label, `true`/`false` for a noul, a level for a score); `gold` may hold teacher
-probabilities instead. `data/example.jsonl` shows the shape, including the two weaknesses the base
-model shows on Vietnamese: text without diacritics and negation. Upstream's full guide:
-`docs/finetune.md` in NandhaKishorM/laya.
+JSONL, one case per line: `state`, `questions`, and `expected` (one answer per question) or
+`gold` (probabilities). The top-level `README.md`, section "Adapting the model to your data",
+explains the format, how much data to collect and how to check a file. `data/example.jsonl`
+shows the shape. Files in `data/` other than the example are ignored by git. Upstream's full
+guide is `docs/finetune.md` in NandhaKishorM/laya.
 
 `make parity` checks the base checkpoint against upstream goldens; an adapted model answers
 differently by design, so judge it with `--eval-data`.
