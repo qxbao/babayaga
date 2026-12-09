@@ -8,29 +8,80 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use laya_core::{LayaError, ModelRunner, PredictOptions};
+use laya_core::{AdapterRegistry, LayaError, ModelRunner, PredictOptions, split_model_and_adapter};
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+use crate::adapters::{self, LayerShapes};
 
 pub struct AppState {
     pub model: String,
     pub device: String,
     pub runner: ModelRunner,
+    pub adapters: AdapterRegistry,
+    pub adapter_root: std::path::PathBuf,
+    pub shapes: LayerShapes,
 }
 
 pub fn router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/v1/systemone", post(systemone))
+        .route("/v1/adapters", get(list_adapters))
+        .route("/v1/adapters/reload", post(reload_adapters))
         .with_state(state)
 }
 
 async fn health(State(s): State<Arc<AppState>>) -> Json<Value> {
-    Json(json!({ "status": "ok", "model": s.model, "device": s.device }))
+    Json(json!({
+        "status": "ok",
+        "model": s.model,
+        "device": s.device,
+        "adapters": s.adapters.list().len(),
+    }))
+}
+
+fn adapter_list(s: &AppState) -> Vec<adapters::AdapterInfo> {
+    let mut names: Vec<String> = s.adapters.list().into_iter().map(|(n, _, _)| n).collect();
+    names.sort();
+    names
+        .iter()
+        .filter_map(|n| s.adapters.get(n))
+        .map(|a| adapters::info(&a))
+        .collect()
+}
+
+async fn list_adapters(State(s): State<Arc<AppState>>) -> Json<Value> {
+    Json(json!({ "model": s.model, "adapters": adapter_list(&s) }))
+}
+
+/// Re-reads the adapter folder and swaps the set in one step; in-flight requests keep the
+/// adapter they started with.
+async fn reload_adapters(State(s): State<Arc<AppState>>) -> Response {
+    let s2 = Arc::clone(&s);
+    let report = tokio::task::spawn_blocking(move || {
+        adapters::scan(&s2.adapter_root, &s2.adapters, &s2.shapes, &s2.model)
+    })
+    .await;
+    match report {
+        Ok(r) => Json(json!({
+            "loaded": r.loaded,
+            "failed": r.failed,
+            "adapters": adapter_list(&s),
+        }))
+        .into_response(),
+        Err(e) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("reload failed: {e}"),
+        ),
+    }
 }
 
 #[derive(Deserialize)]
 struct SystemOneRequest {
+    /// `"<base>"`, `"<base>:<adapter>"` or `":<adapter>"`; the base must be the served one.
+    #[serde(default)]
+    model: Option<String>,
     state: Value,
     questions: Value,
     #[serde(default)]
@@ -42,6 +93,24 @@ struct SystemOneRequest {
 }
 
 async fn systemone(State(s): State<Arc<AppState>>, Json(req): Json<SystemOneRequest>) -> Response {
+    let (base, adapter_name) = split_model_and_adapter(req.model.as_deref().unwrap_or(""));
+    if let Some(base) = base
+        && base != s.model
+    {
+        return error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            &format!("this server serves '{}', not '{base}'", s.model),
+        );
+    }
+    let adapter = match adapter_name {
+        None => None,
+        Some(name) => match s.adapters.get(name) {
+            Some(a) => Some(a),
+            None => {
+                return error(StatusCode::NOT_FOUND, &format!("unknown adapter '{name}'"));
+            }
+        },
+    };
     let opts = PredictOptions {
         max_len: req.max_len,
         head_max_len: req.head_max_len,
@@ -51,8 +120,13 @@ async fn systemone(State(s): State<Arc<AppState>>, Json(req): Json<SystemOneRequ
     let started = Instant::now();
     // The forward pass is CPU/GPU-bound and blocking; keep it off the async workers.
     let joined = tokio::task::spawn_blocking(move || {
-        s.runner
-            .predict_single(&req.state, &req.questions, None, &opts)
+        let mut body =
+            s.runner
+                .predict_single(&req.state, &req.questions, adapter.as_deref(), &opts)?;
+        if let (Some(ad), Some(root)) = (adapter.as_deref(), body.as_object_mut()) {
+            root.insert("adapter".into(), json!(ad.name));
+        }
+        Ok::<_, LayaError>(body)
     })
     .await;
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;

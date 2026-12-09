@@ -12,7 +12,7 @@ TRAIN_PYTHON ?= training/.venv/bin/python
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve parity models models-update sync-check sync-goldens sync-bump train
+.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve calibrate parity models models-update sync-check sync-goldens sync-bump train
 
 MODELS_DIR ?= models
 MODEL      ?= multilingual
@@ -20,6 +20,7 @@ DEVICE     ?= cpu
 QUANT      ?= auto
 PORT       ?= 7885
 SERVER     := target/release/babayaga$(EXE)
+ADAPTERS_DIR ?= adapters
 
 help: ## List the available targets
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -48,8 +49,13 @@ fmt-check: ## Fail if any Rust code is not formatted
 lint: ## Run clippy with warnings as errors
 	$(CARGO) clippy --workspace --all-targets -- -D warnings
 
-serve: build ## Run the server (MODELS_DIR, MODEL, DEVICE, QUANT, PORT)
-	$(SERVER) --models-dir $(MODELS_DIR) --model $(MODEL) --device $(DEVICE) --quant $(QUANT) --port $(PORT)
+serve: build ## Run the server (MODELS_DIR, MODEL, ADAPTERS_DIR, DEVICE, QUANT, PORT)
+	$(SERVER) serve --models-dir $(MODELS_DIR) --model $(MODEL) --adapters-dir $(ADAPTERS_DIR) \
+		--device $(DEVICE) --quant $(QUANT) --port $(PORT)
+
+calibrate: build ## Fit temperatures: make calibrate DATA=file.jsonl NAME=vi-calib [ARGS="--lang vi --adapter X"]
+	$(SERVER) calibrate --models-dir $(MODELS_DIR) --model $(MODEL) --adapters-dir $(ADAPTERS_DIR) \
+		--device $(DEVICE) --quant $(QUANT) --data $(DATA) --name $(NAME) $(ARGS)
 
 parity: ## Check the engine against upstream goldens (needs models/, see `make models`)
 	$(CARGO) test --release -p parity-tests -- --ignored --nocapture --test-threads=1

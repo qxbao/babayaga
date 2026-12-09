@@ -1,100 +1,96 @@
-//! babayaga: HTTP server for one Laya checkpoint.
+//! babayaga: HTTP server for one Laya checkpoint, plus its offline tools.
 //!
-//! This is the starting skeleton: it loads a single checkpoint onto one backend and serves
-//! `GET /health` and `POST /v1/systemone`. Routing across checkpoints, LoRA adapters, batching
-//! and auth are left to be built here.
+//! `babayaga serve` loads a checkpoint onto one backend, with its LoRA and calibration
+//! adapters, and serves `GET /health`, `POST /v1/systemone`, `GET /v1/adapters` and
+//! `POST /v1/adapters/reload`. `babayaga calibrate` fits temperatures on labelled data and
+//! writes them as an adapter.
 
+mod adapters;
 mod backend;
+mod calibrate;
 mod http;
+mod model;
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
 
-use clap::Parser;
-use laya_core::{
-    CheckpointConfig, HfTokenizer, LayaModelWeights, LayaTokenizer, ModelRunner, QuantFormat,
-};
+use clap::{Args, Parser, Subcommand};
+use laya_core::AdapterRegistry;
 
 #[derive(Parser, Debug)]
 #[command(
     name = "babayaga",
     version,
-    about = "Serve a Laya checkpoint over HTTP"
+    about = "Serve and calibrate Laya checkpoints"
 )]
-struct Args {
-    /// Address to listen on. Defaults to loopback only.
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand, Debug)]
+enum Cmd {
+    /// Serve a checkpoint and its adapters over HTTP.
+    Serve(ServeArgs),
+    /// Fit temperatures on labelled JSONL and write them as an adapter.
+    Calibrate(calibrate::CalibrateArgs),
+}
+
+#[derive(Args, Debug)]
+struct ServeArgs {
+    #[command(flatten)]
+    model: model::ModelArgs,
+
+    /// Address to listen on. Defaults to loopback only; the server has no authentication.
     #[arg(long, env = "BABAYAGA_HOST", default_value = "127.0.0.1")]
     host: String,
 
     #[arg(long, env = "BABAYAGA_PORT", default_value_t = 7885)]
     port: u16,
 
-    /// Directory holding one folder per checkpoint (e.g. `models/multilingual/`).
-    #[arg(long, env = "BABAYAGA_MODELS_DIR", default_value = "models")]
-    models_dir: PathBuf,
-
-    /// Checkpoint folder name inside `--models-dir`.
-    #[arg(long, env = "BABAYAGA_MODEL", default_value = "multilingual")]
-    model: String,
-
-    /// `cpu`, `cuda`, `cuda:N` or `wgpu` (GPU devices need the matching cargo feature).
-    #[arg(long, env = "BABAYAGA_DEVICE", default_value = "cpu")]
-    device: String,
-
-    /// `auto`, `fp32`, `fp16`, `w8a16`, `q8_0` or `q4_0`.
-    #[arg(long, env = "BABAYAGA_QUANT", default_value = "auto")]
-    quant: String,
-
-    /// CPU worker threads; omit to use every detected core.
-    #[arg(long, env = "BABAYAGA_THREADS")]
-    threads: Option<usize>,
-
     /// Question heads kept tokenized between requests.
     #[arg(long, env = "BABAYAGA_QUESTION_CACHE", default_value_t = 4096)]
     question_cache: usize,
 }
 
-#[tokio::main]
-async fn main() {
-    if let Err(e) = run(Args::parse()).await {
+fn main() {
+    let result = match Cli::parse().cmd {
+        Cmd::Serve(a) => serve(a),
+        Cmd::Calibrate(a) => calibrate::run(a),
+    };
+    if let Err(e) = result {
         eprintln!("[babayaga] error: {e}");
         std::process::exit(1);
     }
 }
 
-async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
-    let dir = args.models_dir.join(&args.model);
-    let quant: QuantFormat = args.quant.parse()?;
-
-    let started = Instant::now();
-    let cfg = Arc::new(CheckpointConfig::from_checkpoint_dir(&dir)?);
-    let weights = LayaModelWeights::open_checkpoint_dir(&dir, &cfg.encoder, cfg.agent.head_layers)?;
-    let tokenizer: Arc<dyn LayaTokenizer> = Arc::new(HfTokenizer::from_checkpoint_dir(&dir)?);
-    let backend = backend::build(&args.device, &cfg, &weights, quant, args.threads)?;
-    drop(weights);
-    backend.warmup()?;
+#[tokio::main]
+async fn serve(args: ServeArgs) -> Result<(), Box<dyn std::error::Error>> {
+    let loaded = model::load(&args.model, args.question_cache)?;
+    let adapter_root = args.model.adapter_root();
+    let registry = AdapterRegistry::new();
+    let report = adapters::scan(&adapter_root, &registry, &loaded.shapes, &args.model.model);
     eprintln!(
-        "[babayaga] loaded '{}' from {} on {} ({:.1} MB) in {:.2}s",
-        args.model,
-        dir.display(),
-        backend.device_info(),
-        backend.memory_bytes() as f64 / 1_048_576.0,
-        started.elapsed().as_secs_f64()
+        "[babayaga] {} adapter(s) from {}{}",
+        report.loaded.len(),
+        adapter_root.display(),
+        if report.loaded.is_empty() {
+            String::new()
+        } else {
+            format!(": {}", report.loaded.join(", "))
+        }
     );
+    for (name, why) in &report.failed {
+        eprintln!("[babayaga] skipped adapter '{name}': {why}");
+    }
 
-    let runner = ModelRunner::new(
-        args.model.clone(),
-        cfg,
-        tokenizer,
-        Arc::clone(&backend),
-        args.question_cache,
-    );
     let state = Arc::new(http::AppState {
-        model: args.model,
-        device: backend.device_info(),
-        runner,
+        model: args.model.model.clone(),
+        device: loaded.device,
+        runner: loaded.runner,
+        adapters: registry,
+        adapter_root,
+        shapes: loaded.shapes,
     });
 
     let addr: SocketAddr = format!("{}:{}", args.host, args.port).parse()?;

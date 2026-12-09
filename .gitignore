@@ -1,5 +1,6 @@
 /target
 /models/
+/adapters/
 /.venv/
 /training/.venv/
 /training/runs/
