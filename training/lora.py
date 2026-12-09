@@ -68,7 +68,7 @@ def parse_args(argv=None):
     t.add_argument("--weight-decay", type=float, default=0.0)
     t.add_argument("--micro-batch", type=int, default=8)
     t.add_argument("--grad-accum", type=int, default=4)
-    t.add_argument("--loss", default="rlcd", help="rlcd or soft_ce (see laya-train)")
+    t.add_argument("--loss", default="rlcd", choices=("rlcd", "soft-ce"), help="training objective (see laya-train)")
     t.add_argument("--shuffle-options", default="", help="question types whose options are shuffled, e.g. choice")
     t.add_argument("--label-smoothing", type=float, default=0.0)
     t.add_argument("--calib-frac", type=float, default=0.1)

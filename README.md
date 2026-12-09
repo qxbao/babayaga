@@ -276,7 +276,7 @@ as for LoRA:
 ```sh
 make train DATA=training/data/tickets.jsonl NAME=tickets-v1 \
     ARGS="--eval-data training/data/tickets-eval.jsonl"
-rsync -a training/out/tickets-v1/ server:babayaga/models/tickets-v1/
+rsync -a --exclude checkpoint_latest training/out/tickets-v1/ server:babayaga/models/tickets-v1/
 make serve MODEL=tickets-v1          # on the server
 ```
 

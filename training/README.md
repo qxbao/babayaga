@@ -69,10 +69,12 @@ data, needs no GPU: `make calibrate DATA=new.jsonl NAME=vi-tickets ARGS="--adapt
 ```
 
 Any option `train.py` does not define is passed to `laya-train` (`--epochs`, `--micro-batch`,
-`--freeze-encoder`, `--label-smoothing`, `--device`, ...). The output is a checkpoint:
+`--freeze-encoder`, `--label-smoothing`, `--device`, ...). The output is a checkpoint in the
+same layout as the base, which the Rust engine loads as is. `laya-train` also leaves a second
+copy in `checkpoint_latest/`, which serving does not need:
 
 ```sh
-rsync -a out/tickets-v1/ server:babayaga/models/tickets-v1/
+rsync -a --exclude checkpoint_latest out/tickets-v1/ server:babayaga/models/tickets-v1/
 make serve MODEL=tickets-v1                               # on the server
 ```
 
