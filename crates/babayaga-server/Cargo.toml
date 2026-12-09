@@ -1,0 +1,27 @@
+[package]
+name = "babayaga-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "HTTP server for Laya decision models on the babayaga engine"
+
+[[bin]]
+name = "babayaga"
+path = "src/main.rs"
+
+[features]
+default = ["cpu"]
+cpu = ["dep:laya-cpu"]
+cuda = ["dep:laya-cuda"]
+wgpu = ["dep:laya-wgpu"]
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+clap = { version = "4", features = ["derive", "env"] }
+laya-core = { path = "../laya-core" }
+laya-cpu = { path = "../laya-cpu", optional = true }
+laya-cuda = { path = "../laya-cuda", optional = true }
+laya-wgpu = { path = "../laya-wgpu", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }

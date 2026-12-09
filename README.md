@@ -12,6 +12,7 @@ models, kept in step with the upstream Python reference through golden parity te
 | `crates/laya-cuda` | CUDA backend (driver loaded at runtime; prebuilt PTX used when `nvcc` is absent) |
 | `crates/laya-wgpu` | WebGPU backend (Vulkan / DX12 / Metal) |
 | `crates/laya-wasm` | Browser bindings over `laya-wgpu` |
+| `crates/babayaga-server` | HTTP server (`babayaga` binary): `GET /health`, `POST /v1/systemone` |
 
 The engine is a Rust port of the Python reference: the Python package defines tokenization,
 sequence building and answer decoding, and this repository has to reproduce them exactly.
@@ -27,7 +28,11 @@ sequence building and answer decoding, and this repository has to reproduce them
 make help     # list targets
 make build    # release build of the whole workspace
 make test     # unit tests
+make serve    # serve models/multilingual on http://127.0.0.1:7885 (CPU, q8_0)
 ```
+
+GPU backends are behind cargo features: `make build-gpu`, then `make serve DEVICE=cuda` or
+`DEVICE=wgpu`. The CUDA driver is loaded at runtime, so the build works without the CUDA toolkit.
 
 ## License
 
