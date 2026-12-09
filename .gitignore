@@ -1,0 +1,11 @@
+/target
+/models/
+/.venv/
+/training/.venv/
+/training/runs/
+/training/out/
+/sync/.upstream/
+/sync/.goldens-tmp/
+__pycache__/
+*.pyc
+.env
