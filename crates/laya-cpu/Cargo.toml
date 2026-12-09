@@ -1,0 +1,16 @@
+[package]
+name = "laya-cpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Multi-ISA native CPU inference engine for Laya (x86_64 AVX-VNNI / AVX2+FMA / SSE4.2, ARM64 dotprod sdot / NEON + Big.LITTLE core pinning, WASM simd128)"
+
+[dependencies]
+half = { version = "2", features = ["bytemuck"] }
+laya-core = { path = "../laya-core" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = "1"
+
+[dev-dependencies]
+serde_json = "1"

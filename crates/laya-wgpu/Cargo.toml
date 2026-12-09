@@ -1,0 +1,18 @@
+[package]
+name = "laya-wgpu"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+laya-core = { path = "../laya-core" }
+bytemuck = { version = "1.21", features = ["derive"] }
+futures-channel = "0.3"
+serde = { version = "1", features = ["derive"] }
+wgpu = { version = "24.0.5", features = ["fragile-send-sync-non-atomic-wasm"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = "0.4"
+
+[dev-dependencies]
+serde_json = "1"
