@@ -86,5 +86,26 @@ explains the format, how much data to collect and how to check a file. `data/exa
 shows the shape. Files in `data/` other than the example are ignored by git. Upstream's full
 guide is `docs/finetune.md` in NandhaKishorM/laya.
 
+## Tasks and shared tools
+
+`lora.py` and `train.py` train on any labelled rows. What is specific to one kind of
+adaptation (a language, a kind of noise, a question set) lives in a task package under
+`tasks/<name>/`, and the shared tools load it with `--task <name>`:
+
+| Tool | Does | Needs from the task |
+|---|---|---|
+| `augment.py` | adds noisy copies of labelled rows, answers unchanged; splits train/eval by duplicate group | noise variants |
+| `distill.py` | labels unlabelled text with the served base model's answers (`gold`) | optional: questions, text filter |
+| `consistency.py` | compares the model on noisy text with the base model on clean text, no labels needed | optional: questions, noise for synthetic pairs |
+
+`distill.py` and `consistency.py` talk to a running server (`make serve`). Code shared by every
+task is in `common/` (data files, server client, task loading); the task interface is described
+in `common/tasks.py`. To add a task, create `tasks/<name>/__init__.py` with the attributes it
+needs and a README saying where its data comes from.
+
+| Task | For |
+|---|---|
+| [`vi_noisy`](tasks/vi_noisy/README.md) | Vietnamese without diacritics, teencode, chat abbreviations |
+
 `make parity` checks the base checkpoint against upstream goldens; an adapted model answers
 differently by design, so judge it with `--eval-data`.

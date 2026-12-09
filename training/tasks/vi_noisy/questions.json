@@ -1,0 +1,73 @@
+{
+  "y_dinh": {
+    "type": "choice",
+    "instructions": "Người viết muốn gì qua đoạn văn này?",
+    "criteria": {
+      "hoi_thong_tin": "hỏi để biết thông tin",
+      "nho_lam_gi": "nhờ hoặc yêu cầu người khác làm một việc",
+      "phan_nan": "phàn nàn, khiếu nại, bày tỏ không hài lòng",
+      "khen_cam_on": "khen ngợi, cảm ơn, bày tỏ hài lòng",
+      "ke_thong_bao": "kể, mô tả hoặc thông báo một sự việc",
+      "y_kien": "nêu ý kiến, nhận xét, bình luận"
+    }
+  },
+  "cam_xuc": {
+    "type": "choice",
+    "instructions": "Thái độ của người viết là gì?",
+    "criteria": {
+      "tieu_cuc": "tiêu cực: buồn, giận, chê bai, lo lắng",
+      "trung_tinh": "trung tính, không rõ cảm xúc",
+      "tich_cuc": "tích cực: vui, khen, hài lòng"
+    }
+  },
+  "chu_de": {
+    "type": "choice",
+    "instructions": "Đoạn văn nói về chủ đề nào?",
+    "criteria": {
+      "mua_ban": "mua bán, đơn hàng, giá cả, thanh toán, tiền bạc",
+      "cong_nghe": "điện thoại, máy tính, phần mềm, mạng, ứng dụng",
+      "hoc_tap_cong_viec": "học tập, trường lớp, công việc, công ty",
+      "suc_khoe": "sức khoẻ, bệnh tật, y tế, ăn uống",
+      "giai_tri": "phim, nhạc, trò chơi, thể thao, du lịch",
+      "xa_hoi": "tin tức, chính trị, pháp luật, xã hội",
+      "doi_song": "gia đình, bạn bè, tình cảm, chuyện cá nhân"
+    }
+  },
+  "phu_dinh": {
+    "type": "noul",
+    "instructions": "Người viết có phủ định, từ chối hoặc ngăn cản một việc không?",
+    "criteria": {
+      "false": "không phủ định hay từ chối điều gì",
+      "true": "có phủ định, từ chối hoặc bảo đừng làm"
+    }
+  },
+  "yeu_cau": {
+    "type": "noul",
+    "instructions": "Người viết có yêu cầu người đọc làm một việc cụ thể không?",
+    "criteria": {
+      "false": "không yêu cầu ai làm gì",
+      "true": "có yêu cầu hoặc nhờ làm một việc"
+    }
+  },
+  "la_cau_hoi": {
+    "type": "noul",
+    "instructions": "Người viết có đặt câu hỏi không?",
+    "criteria": {
+      "false": "không có câu hỏi",
+      "true": "có câu hỏi"
+    }
+  },
+  "xuc_pham": {
+    "type": "noul",
+    "instructions": "Đoạn văn có lời lẽ thô tục hoặc xúc phạm người khác không?",
+    "criteria": {
+      "false": "lịch sự hoặc bình thường",
+      "true": "thô tục, chửi bới hoặc xúc phạm"
+    }
+  },
+  "khan_cap": {
+    "type": "score",
+    "instructions": "Việc được nói đến cần xử lý gấp đến mức nào?",
+    "criteria": ["không gấp", "có thể chờ vài ngày", "cần xử lý trong hôm nay", "cần xử lý ngay lập tức"]
+  }
+}

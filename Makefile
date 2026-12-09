@@ -12,7 +12,7 @@ TRAIN_PYTHON ?= training/.venv/bin/python
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve calibrate quantize parity models models-update sync-check sync-goldens sync-bump train train-lora
+.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve calibrate quantize parity models models-update sync-check sync-goldens sync-bump train train-lora augment
 
 MODELS_DIR ?= models
 MODEL      ?= multilingual
@@ -83,6 +83,9 @@ train: ## Fine-tune on a GPU machine: make train DATA=file.jsonl NAME=run [ARGS=
 
 train-lora: ## Train a LoRA adapter on a GPU machine: make train-lora DATA=file.jsonl NAME=vi [ARGS="--rank 16"]
 	$(TRAIN_PYTHON) training/lora.py --data $(DATA) --name $(NAME) $(ARGS)
+
+augment: ## Add a task's noisy copies of rows: make augment TASK=vi_noisy DATA=in.jsonl OUT=out.jsonl [ARGS="..."]
+	$(TRAIN_PYTHON) training/augment.py --task $(TASK) $(DATA) -o $(OUT) $(ARGS)
 
 clean: ## Remove build output
 	$(CARGO) clean
