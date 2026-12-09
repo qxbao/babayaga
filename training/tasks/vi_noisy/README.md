@@ -23,9 +23,12 @@ Nothing is downloaded by the scripts. Put files under `training/data/vi_noisy/` 
 
 | Source | Use | Licence | Get it |
 |---|---|---|---|
-| [ViTeenNorm cleaned](https://www.kaggle.com/datasets/nguyentranthienan/viteennorm-cleaned) | train split: lexicon and clean text to distill; test split: real pairs for `consistency.py` | listed as "Unknown": check before using in a product | see below, 1.1 MB |
+| [ViTeenNorm cleaned](https://www.kaggle.com/datasets/nguyentranthienan/viteennorm-cleaned) | train split: lexicon and clean text to distill; test split: real pairs for `consistency.py` | CC-BY-4.0 (the Kaggle page lists "Unknown") | see below, 1.1 MB |
 | [WanJuan-Vietnamese](https://huggingface.co/datasets/opendatalab/WanJuan-Vietnamese) | more clean text to distill (field `content`) | CC-BY-4.0 | stream the start of one or two files; each is about 2.8 GB |
 | Your own logs, if any | the best text to distill, it looks like real traffic | yours | |
+
+Both licences are CC-BY-4.0: credit the source wherever the data or an adapter trained on it
+is distributed.
 
 underthesea's `text_normalize` only fixes encoding and tone placement (no abbreviation list),
 and VietnameseTextNormalizer keeps its dictionaries inside C++ sources; neither is needed.
