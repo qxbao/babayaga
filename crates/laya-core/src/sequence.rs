@@ -180,33 +180,37 @@ impl Question {
                 })
             }
             "noul" => {
-                let (if_false, if_true) = if let Some(crit) = obj.get("criteria") {
-                    match crit {
-                        Value::Object(m) => (
-                            m.get("false")
-                                .or_else(|| m.get("if_false"))
-                                .cloned()
-                                .unwrap_or(Value::Null),
-                            m.get("true")
-                                .or_else(|| m.get("if_true"))
-                                .cloned()
-                                .unwrap_or(Value::Null),
-                        ),
-                        Value::Null => (
-                            obj.get("if_false").cloned().unwrap_or(Value::Null),
-                            obj.get("if_true").cloned().unwrap_or(Value::Null),
-                        ),
-                        _ => {
-                            return Err(LayaError::InvalidQuestion(format!(
-                                "question '{qid}': noul 'criteria' must be an object or null"
-                            )));
+                // Upstream (`Agent._to_internal`) reads only `criteria.false` / `criteria.true`,
+                // keys lower-cased, and ignores `if_false` / `if_true`. Accepting those here
+                // would render options that training never saw, so they are refused instead.
+                let crit_obj = obj.get("criteria").and_then(Value::as_object);
+                if obj.contains_key("if_false")
+                    || obj.contains_key("if_true")
+                    || crit_obj.is_some_and(|m| m.contains_key("if_false") || m.contains_key("if_true"))
+                {
+                    return Err(LayaError::InvalidQuestion(format!(
+                        "question '{qid}': write noul option texts as \"criteria\": {{\"false\": ..., \"true\": ...}}; \
+                         'if_false' / 'if_true' are not part of the Laya schema"
+                    )));
+                }
+                let (if_false, if_true) = match obj.get("criteria") {
+                    None | Some(Value::Null) => (Value::Null, Value::Null),
+                    Some(Value::Object(m)) => {
+                        let (mut f, mut t) = (Value::Null, Value::Null);
+                        for (k, v) in m {
+                            match k.to_lowercase().as_str() {
+                                "false" => f = v.clone(),
+                                "true" => t = v.clone(),
+                                _ => {}
+                            }
                         }
+                        (f, t)
                     }
-                } else {
-                    (
-                        obj.get("if_false").cloned().unwrap_or(Value::Null),
-                        obj.get("if_true").cloned().unwrap_or(Value::Null),
-                    )
+                    Some(_) => {
+                        return Err(LayaError::InvalidQuestion(format!(
+                            "question '{qid}': noul 'criteria' must be an object or null"
+                        )));
+                    }
                 };
                 Ok(Self::Noul {
                     instructions,
@@ -684,5 +688,30 @@ pub fn collate_sequences(sequences: &[BuiltSequence], pad_id: u32) -> CollatedBa
         batch_size: b,
         seq_len: max_l,
         num_markers: max_k,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn noul_criteria_follow_upstream() {
+        let q = Question::from_json(
+            "n",
+            &json!({"type": "noul", "instructions": "x", "criteria": {"False": "keep", "TRUE": "cancel"}}),
+        )
+        .unwrap();
+        let Question::Noul { if_false, if_true, .. } = q else { panic!() };
+        assert_eq!((if_false, if_true), (json!("keep"), json!("cancel")));
+
+        for bad in [
+            json!({"type": "noul", "instructions": "x", "if_true": "cancel"}),
+            json!({"type": "noul", "instructions": "x", "criteria": {"if_false": "keep"}}),
+        ] {
+            let err = Question::from_json("n", &bad).unwrap_err().to_string();
+            assert!(err.contains("criteria"), "{err}");
+        }
     }
 }
