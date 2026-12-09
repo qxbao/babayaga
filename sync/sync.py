@@ -44,7 +44,7 @@ def load_json(path: Path) -> dict:
 
 
 def save_lock(lock: dict) -> None:
-    LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
 
 
 def sparse_paths(lock: dict, watch: dict) -> list[str]:

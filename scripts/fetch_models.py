@@ -100,7 +100,7 @@ def main() -> int:
 
     ok = all([fetch(n, lock["checkpoints"][n], args.update_lock) for n in names])
     if args.update_lock:
-        LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
         print("sync/upstream.lock updated.")
     return 0 if ok else 1
 
