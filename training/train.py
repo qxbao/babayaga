@@ -37,6 +37,35 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def write_manifest(out: Path, name: str, base: str, data: Path, command: list, started: dt.datetime,
+                   **extra) -> Path:
+    """Records the base checkpoint pin, upstream commit, data hash and command beside a run."""
+    lock = json.loads(LOCK.read_text(encoding="utf-8"))
+    manifest = {
+        "name": name,
+        "base": {"checkpoint": base, **lock["checkpoints"].get(base, {})},
+        "upstream": lock["upstream"],
+        "data": {"path": str(data), "sha256": sha256(data)},
+        "command": command,
+        **extra,
+        "started_utc": started.isoformat(timespec="seconds"),
+        "finished_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "host": {"python": platform.python_version(), "platform": platform.platform()},
+    }
+    try:
+        import torch  # noqa: PLC0415
+
+        manifest["host"]["torch"] = torch.__version__
+        manifest["host"]["cuda"] = torch.version.cuda
+        if torch.cuda.is_available():
+            manifest["host"]["gpu"] = torch.cuda.get_device_name(0)
+    except ImportError:
+        pass
+    path = out / "babayaga-manifest.json"
+    path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    return path
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", required=True, type=Path, help="training data (.jsonl or .csv)")
@@ -64,29 +93,7 @@ def main() -> int:
     if code != 0 or "--dry-run" in passthrough:
         return code
 
-    lock = json.loads(LOCK.read_text(encoding="utf-8"))
-    manifest = {
-        "name": args.name,
-        "base": {"checkpoint": args.base, **lock["checkpoints"].get(args.base, {})},
-        "upstream": lock["upstream"],
-        "data": {"path": str(args.data), "sha256": sha256(args.data)},
-        "command": cmd,
-        "started_utc": started.isoformat(timespec="seconds"),
-        "finished_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "host": {"python": platform.python_version(), "platform": platform.platform()},
-    }
-    try:
-        import torch  # noqa: PLC0415
-
-        manifest["host"]["torch"] = torch.__version__
-        manifest["host"]["cuda"] = torch.version.cuda
-        if torch.cuda.is_available():
-            manifest["host"]["gpu"] = torch.cuda.get_device_name(0)
-    except ImportError:
-        pass
-    (out / "babayaga-manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
-    )
+    write_manifest(out, args.name, args.base, args.data, cmd, started)
     print(f"wrote {out / 'babayaga-manifest.json'}")
     return 0
 

@@ -16,7 +16,7 @@ models, kept in step with the upstream Python reference through golden parity te
 | `fixtures/golden/` | Goldens copied from upstream `laya-rust/tests/golden` |
 | `sync/` | `upstream.lock` (pinned upstream commit + checkpoint revisions and sha256), `watch.json`, `sync.py` |
 | `scripts/fetch_models.py` | Downloads and verifies the pinned checkpoints into `models/` |
-| `training/` | Fine-tuning with upstream `laya-train` on a separate GPU machine (see `training/README.md`) |
+| `training/` | LoRA adapters and full fine-tunes on a separate GPU machine, on upstream Laya (see `training/README.md`) |
 | `crates/babayaga-server` | `babayaga` binary: `serve` (HTTP, with LoRA / calibration adapters) and `calibrate` |
 
 The engine is a Rust port of the Python reference: the Python package defines tokenization,

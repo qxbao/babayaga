@@ -12,7 +12,7 @@ TRAIN_PYTHON ?= training/.venv/bin/python
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve calibrate parity models models-update sync-check sync-goldens sync-bump train
+.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve calibrate parity models models-update sync-check sync-goldens sync-bump train train-lora
 
 MODELS_DIR ?= models
 MODEL      ?= multilingual
@@ -77,6 +77,9 @@ sync-bump: ## Record the upstream branch tip as synced (after `make parity` pass
 
 train: ## Fine-tune on a GPU machine: make train DATA=file.jsonl NAME=run [ARGS="--epochs 4"]
 	$(TRAIN_PYTHON) training/train.py --data $(DATA) --name $(NAME) $(ARGS)
+
+train-lora: ## Train a LoRA adapter on a GPU machine: make train-lora DATA=file.jsonl NAME=vi [ARGS="--rank 16"]
+	$(TRAIN_PYTHON) training/lora.py --data $(DATA) --name $(NAME) $(ARGS)
 
 clean: ## Remove build output
 	$(CARGO) clean
