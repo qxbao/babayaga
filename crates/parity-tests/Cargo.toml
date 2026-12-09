@@ -1,0 +1,12 @@
+[package]
+name = "parity-tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Checks the engine against golden outputs recorded from the upstream Python reference"
+
+[dependencies]
+laya-core = { path = "../laya-core" }
+laya-cpu = { path = "../laya-cpu" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

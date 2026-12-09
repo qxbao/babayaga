@@ -12,6 +12,8 @@ models, kept in step with the upstream Python reference through golden parity te
 | `crates/laya-cuda` | CUDA backend (driver loaded at runtime; prebuilt PTX used when `nvcc` is absent) |
 | `crates/laya-wgpu` | WebGPU backend (Vulkan / DX12 / Metal) |
 | `crates/laya-wasm` | Browser bindings over `laya-wgpu` |
+| `crates/parity-tests` | Golden parity checks against the upstream Python reference (`make parity`) |
+| `fixtures/golden/` | Goldens copied from upstream `laya-rust/tests/golden` |
 | `crates/babayaga-server` | HTTP server (`babayaga` binary): `GET /health`, `POST /v1/systemone` |
 
 The engine is a Rust port of the Python reference: the Python package defines tokenization,

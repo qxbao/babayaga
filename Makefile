@@ -10,7 +10,7 @@ EXE :=
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve
+.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve parity
 
 MODELS_DIR ?= models
 MODEL      ?= multilingual
@@ -48,6 +48,9 @@ lint: ## Run clippy with warnings as errors
 
 serve: build ## Run the server (MODELS_DIR, MODEL, DEVICE, QUANT, PORT)
 	$(SERVER) --models-dir $(MODELS_DIR) --model $(MODEL) --device $(DEVICE) --quant $(QUANT) --port $(PORT)
+
+parity: ## Check the engine against upstream goldens (needs models/, see `make models`)
+	$(CARGO) test --release -p parity-tests -- --ignored --nocapture --test-threads=1
 
 clean: ## Remove build output
 	$(CARGO) clean
