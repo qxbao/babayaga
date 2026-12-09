@@ -1,0 +1,18 @@
+{
+  "_comment": "Upstream paths whose changes can change what the Rust engine must produce, and the modules that port them. `sync.py check` lists upstream commits touching these paths since the locked commit.",
+  "paths": {
+    "laya/lang.py": ["crates/laya-core/src/lang.rs"],
+    "laya/router.py": ["crates/laya-core/src/lang.rs"],
+    "laya/common.py": [
+      "crates/laya-core/src/sequence.rs",
+      "crates/laya-core/src/config.rs",
+      "crates/laya-core/src/answers.rs"
+    ],
+    "laya/agent.py": ["crates/laya-core/src/answers.rs", "crates/laya-core/src/sequence.rs"],
+    "laya/confidence.py": ["crates/laya-core/src/answers.rs"],
+    "laya/calibrate.py": ["crates/laya-core/src/answers.rs", "crates/laya-core/src/config.rs"],
+    "laya/revisions.py": ["sync/upstream.lock"],
+    "laya-rust/src/": ["(reference Rust port: reuse its fixes)"],
+    "laya-rust/tests/golden/": ["fixtures/golden/ (run `make sync-goldens`)"]
+  }
+}

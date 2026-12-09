@@ -10,7 +10,7 @@ EXE :=
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve parity
+.PHONY: help build build-gpu build-debug check test fmt fmt-check lint clean serve parity models models-update sync-check sync-goldens sync-bump
 
 MODELS_DIR ?= models
 MODEL      ?= multilingual
@@ -51,6 +51,21 @@ serve: build ## Run the server (MODELS_DIR, MODEL, DEVICE, QUANT, PORT)
 
 parity: ## Check the engine against upstream goldens (needs models/, see `make models`)
 	$(CARGO) test --release -p parity-tests -- --ignored --nocapture --test-threads=1
+
+models: ## Download the checkpoints pinned in sync/upstream.lock into models/
+	$(PYTHON) scripts/fetch_models.py
+
+models-update: ## Re-pin checkpoints to the latest Hugging Face revision, then download
+	$(PYTHON) scripts/fetch_models.py --update-lock
+
+sync-check: ## List upstream Laya changes to watched paths since the locked commit
+	$(PYTHON) sync/sync.py check --diff
+
+sync-goldens: ## Copy goldens from the upstream branch tip into fixtures/golden
+	$(PYTHON) sync/sync.py goldens
+
+sync-bump: ## Record the upstream branch tip as synced (after `make parity` passes)
+	$(PYTHON) sync/sync.py bump
 
 clean: ## Remove build output
 	$(CARGO) clean
